@@ -619,3 +619,8 @@ dd {
         scroll-behavior: auto !important;
     }
 }
+
+.p-component,
+.p-datatable {
+    font-family: inherit;
+}
