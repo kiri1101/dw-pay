@@ -1,0 +1,315 @@
+<?php
+
+use App\Actions\OpenAccount;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\PaymentController;
+use App\Http\Requests\StorePaymentRequest;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia;
+
+covers(PaymentController::class, DashboardController::class, StorePaymentRequest::class, DatabaseSeeder::class);
+
+beforeEach(function (): void {
+    $this->withoutVite();
+    config(['inertia.testing.ensure_pages_exist' => false]);
+});
+
+function httpOpen(string $balance = '100000'): User
+{
+    return app(OpenAccount::class)->handle('Awa', Str::lower(Str::random(12)).'@example.test', 'demo-password-only', $balance);
+}
+
+function httpBalance(User $user): string
+{
+    return (string) DB::table('users')->where('id', $user->id)->value('balance');
+}
+
+function httpPay(User $user, string $amount, ?string $key = null, array $extra = []): string
+{
+    test()->actingAs($user)->post('/payments', array_merge([
+        'amount' => $amount,
+        'idempotency_key' => $key ?? Str::uuid()->toString(),
+    ], $extra));
+
+    return (string) DB::table('payments')->where('user_id', $user->id)->orderByDesc('id')->value('reference');
+}
+
+function httpPaymentCount(?User $user = null): int
+{
+    $query = DB::table('payments');
+
+    return $user ? $query->where('user_id', $user->id)->count() : $query->count();
+}
+
+test('payment pays from the authenticated user even when user_id is sent', function (): void {
+    $awa = httpOpen();
+    $brice = httpOpen('20000');
+
+    $reference = httpPay($awa, '30000', null, ['user_id' => $brice->id]);
+
+    $row = DB::table('payments')->where('reference', $reference)->first();
+    expect((int) $row->user_id)->toBe($awa->id)
+        ->and($row->status)->toBe('COMPLETED')
+        ->and(httpBalance($awa))->toBe('70000.0000')
+        ->and(httpBalance($brice))->toBe('20000.0000')
+        ->and(httpPaymentCount($brice))->toBe(0);
+});
+
+test('a successful payment redirects to the payment page that shows the ledger balances', function (): void {
+    $awa = httpOpen();
+    $key = Str::uuid()->toString();
+
+    $response = $this->actingAs($awa)->post('/payments', ['amount' => '30000', 'idempotency_key' => $key]);
+    $reference = (string) DB::table('payments')->where('user_id', $awa->id)->value('reference');
+
+    $response->assertRedirect(route('payments.show', $reference));
+    $this->get(route('payments.show', $reference))->assertOk()->assertInertia(
+        fn (AssertableInertia $page) => $page
+            ->where('payment.reference', $reference)
+            ->where('payment.amount', '30000.0000')
+            ->where('payment.status', 'COMPLETED')
+            ->where('payment.balanceBefore', '100000.0000')
+            ->where('payment.balanceAfter', '70000.0000')
+            ->where('payment.idempotencyKey', $key)
+    );
+});
+
+test('same key with a different amount returns to the form with an idempotency_key error and no extra debit', function (): void {
+    $awa = httpOpen();
+    $key = Str::uuid()->toString();
+    httpPay($awa, '30000', $key);
+
+    $this->from('/')->actingAs($awa)->post('/payments', ['amount' => '40000', 'idempotency_key' => $key])
+        ->assertRedirect('/')
+        ->assertSessionHasErrors('idempotency_key');
+
+    expect(httpBalance($awa))->toBe('70000.0000')
+        ->and(httpPaymentCount($awa))->toBe(1);
+});
+
+test('replaying the same key and amount over HTTP debits once', function (): void {
+    $awa = httpOpen();
+    $key = Str::uuid()->toString();
+
+    $first = httpPay($awa, '30000', $key);
+    $second = httpPay($awa, '30000', $key);
+
+    expect($second)->toBe($first)
+        ->and(httpBalance($awa))->toBe('70000.0000')
+        ->and(httpPaymentCount($awa))->toBe(1)
+        ->and(DB::table('ledger_entries')->where('type', 'DEBIT')->count())->toBe(1);
+});
+
+test('the same key with 7,80 after 7.8 is the same request and not a conflict', function (): void {
+    $awa = httpOpen();
+    $key = Str::uuid()->toString();
+    httpPay($awa, '7.8', $key);
+
+    $this->from('/')->actingAs($awa)->post('/payments', ['amount' => '7,80', 'idempotency_key' => $key])
+        ->assertSessionHasNoErrors();
+
+    expect(httpBalance($awa))->toBe('99992.2000')
+        ->and(httpPaymentCount($awa))->toBe(1);
+});
+
+test('an empty description and an absent one are the same request', function (): void {
+    $awa = httpOpen();
+    $key = Str::uuid()->toString();
+    httpPay($awa, '10', $key);
+
+    $this->from('/')->actingAs($awa)->post('/payments', ['amount' => '10', 'description' => '', 'idempotency_key' => $key])
+        ->assertSessionHasNoErrors();
+
+    expect(httpBalance($awa))->toBe('99990.0000')
+        ->and(httpPaymentCount($awa))->toBe(1);
+});
+
+test('invalid amounts are validation errors with no payment and no balance change', function (string $amount): void {
+    $awa = httpOpen();
+
+    $this->from('/')->actingAs($awa)->post('/payments', ['amount' => $amount, 'idempotency_key' => Str::uuid()->toString()])
+        ->assertRedirect('/')
+        ->assertSessionHasErrors('amount');
+
+    expect(httpPaymentCount())->toBe(0)
+        ->and(httpBalance($awa))->toBe('100000.0000');
+})->with(['1e5', '-1', '0', '0.0000', '1.00001', '1234567890123456', 'abc', '', '1 000', '1.']);
+
+test('JSON number and array amounts are 422 with no payment', function (mixed $amount): void {
+    $awa = httpOpen();
+
+    $this->actingAs($awa)->postJson('/payments', ['amount' => $amount, 'idempotency_key' => Str::uuid()->toString()])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('amount');
+
+    expect(httpPaymentCount())->toBe(0)
+        ->and(httpBalance($awa))->toBe('100000.0000');
+})->with([[100], [1.5], [['1']], [['amount' => '1']]]);
+
+test('an array amount in a form post is a validation error', function (): void {
+    $awa = httpOpen();
+
+    $this->from('/')->actingAs($awa)->post('/payments', ['amount' => ['5'], 'idempotency_key' => Str::uuid()->toString()])
+        ->assertSessionHasErrors('amount');
+
+    expect(httpPaymentCount())->toBe(0);
+});
+
+test('a non-uuid or missing idempotency key is a validation error with no payment', function (?string $key): void {
+    $awa = httpOpen();
+    $payload = ['amount' => '10'];
+    if ($key !== null) {
+        $payload['idempotency_key'] = $key;
+    }
+
+    $this->from('/')->actingAs($awa)->post('/payments', $payload)
+        ->assertRedirect('/')
+        ->assertSessionHasErrors('idempotency_key');
+
+    expect(httpPaymentCount())->toBe(0)
+        ->and(httpBalance($awa))->toBe('100000.0000');
+})->with(['not-a-uuid', '12345', '', null]);
+
+test('boundary valid amounts are accepted and settle exactly', function (string $amount, string $expectedBalance): void {
+    $awa = httpOpen();
+
+    $this->actingAs($awa)->post('/payments', ['amount' => $amount, 'idempotency_key' => Str::uuid()->toString()])
+        ->assertSessionHasNoErrors();
+
+    expect(httpBalance($awa))->toBe($expectedBalance)
+        ->and(httpPaymentCount($awa))->toBe(1);
+})->with([
+    'comma decimal' => ['7,80', '99992.2000'],
+    'padded' => [' 7,8 ', '99992.2000'],
+    'four decimals' => ['19.4425', '99980.5575'],
+    'smallest' => ['0.0001', '99999.9999'],
+]);
+
+test('a 15 digit amount above the balance is accepted as input and fails without a debit', function (): void {
+    $awa = httpOpen();
+
+    $reference = httpPay($awa, '999999999999999');
+
+    $row = DB::table('payments')->where('reference', $reference)->first();
+    expect($row->status)->toBe('FAILED')
+        ->and($row->failure_code)->toBe('INSUFFICIENT_FUNDS')
+        ->and(httpBalance($awa))->toBe('100000.0000');
+});
+
+test('description of 140 characters is accepted and 141 is rejected', function (): void {
+    $awa = httpOpen();
+
+    $this->from('/')->actingAs($awa)->post('/payments', ['amount' => '1', 'description' => str_repeat('a', 141), 'idempotency_key' => Str::uuid()->toString()])
+        ->assertSessionHasErrors('description');
+    expect(httpPaymentCount())->toBe(0);
+
+    $this->actingAs($awa)->post('/payments', ['amount' => '1', 'description' => str_repeat('a', 140), 'idempotency_key' => Str::uuid()->toString()])
+        ->assertSessionHasNoErrors();
+    expect(httpPaymentCount($awa))->toBe(1);
+});
+
+test('another user reference and an unknown reference give the same 404', function (): void {
+    $awa = httpOpen();
+    $brice = httpOpen('20000');
+    $reference = httpPay($awa, '10');
+
+    $foreign = $this->actingAs($brice)->get('/payments/'.$reference);
+    $unknown = $this->actingAs($brice)->get('/payments/PAY-01ARZ3NDEKTSV4RRFFQ69G5FAV');
+
+    $foreign->assertNotFound();
+    $unknown->assertNotFound();
+    expect($foreign->getContent())->toBe($unknown->getContent());
+});
+
+test('search finds a reference typed in lowercase with spaces and refuses another user reference', function (): void {
+    $awa = httpOpen();
+    $brice = httpOpen('20000');
+    $reference = httpPay($awa, '10');
+
+    $this->actingAs($awa)->get('/payments/search?reference='.urlencode('  '.strtolower($reference).'  '))
+        ->assertRedirect(route('payments.show', $reference));
+
+    $this->from('/')->actingAs($brice)->get('/payments/search?reference='.urlencode($reference))
+        ->assertRedirect('/');
+    $this->get('/')->assertInertia(
+        fn (AssertableInertia $page) => $page->where('flash.error', fn ($message) => is_string($message) && $message !== '')
+    );
+});
+
+test('search for an unknown reference goes back with a message', function (): void {
+    $awa = httpOpen();
+
+    $this->from('/')->actingAs($awa)->get('/payments/search?reference=PAY-UNKNOWN')
+        ->assertRedirect('/');
+    $this->get('/')->assertInertia(
+        fn (AssertableInertia $page) => $page->where('flash.error', fn ($message) => is_string($message) && $message !== '')
+    );
+});
+
+test('history shows only own payments, newest first, 15 per page', function (): void {
+    $awa = httpOpen();
+    $brice = httpOpen('20000');
+    $references = [];
+    foreach (range(1, 16) as $i) {
+        $references[] = httpPay($awa, '1');
+    }
+    $foreign = httpPay($brice, '1');
+    $newestFirst = array_reverse($references);
+
+    $this->actingAs($awa)->get('/')->assertOk()->assertInertia(
+        fn (AssertableInertia $page) => $page
+            ->where('balance', '99984.0000')
+            ->has('payments.data', 15)
+            ->where('payments.currentPage', 1)
+            ->where('payments.lastPage', 2)
+            ->where('payments.data.0.reference', $newestFirst[0])
+            ->where('payments.data.14.reference', $newestFirst[14])
+    );
+
+    $this->actingAs($awa)->get('/?page=2')->assertOk()->assertInertia(
+        fn (AssertableInertia $page) => $page
+            ->has('payments.data', 1)
+            ->where('payments.data.0.reference', $newestFirst[15])
+            ->where('payments.currentPage', 2)
+    );
+
+    expect($foreign)->not->toBeIn($references);
+});
+
+test('history page beyond the last or non numeric does not error', function (string $page): void {
+    $awa = httpOpen();
+    httpPay($awa, '1');
+
+    $this->actingAs($awa)->get('/?page='.$page)->assertOk();
+})->with(['99', 'abc', '0', '-1', '9999999999999999999']);
+
+test('seeder run twice keeps a spent balance and creates three users with three opening rows', function (): void {
+    $seed = fn () => app()->call([app()->make(DatabaseSeeder::class), 'run']);
+
+    $seed();
+    $awa = User::where('email', 'awa@example.test')->firstOrFail();
+    $reference = httpPay($awa, '30000');
+    $seed();
+
+    expect($reference)->not->toBe('')
+        ->and(httpBalance($awa))->toBe('70000.0000')
+        ->and(DB::table('users')->count())->toBe(3)
+        ->and(DB::table('ledger_entries')->where('type', 'OPENING')->count())->toBe(3)
+        ->and(DB::table('users')->where('email', 'brice@example.test')->value('balance'))->toBe('20000.0000')
+        ->and(DB::table('users')->where('email', 'carine@example.test')->value('balance'))->toBe('1000.5000');
+});
+
+test('seeding in production throws and creates no user', function (): void {
+    app()->detectEnvironment(fn () => 'production');
+
+    try {
+        expect(fn () => app()->call([app()->make(DatabaseSeeder::class), 'run']))->toThrow(RuntimeException::class);
+    } finally {
+        app()->detectEnvironment(fn () => 'testing');
+    }
+
+    expect(DB::table('users')->count())->toBe(0);
+});
