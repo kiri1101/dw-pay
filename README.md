@@ -35,7 +35,7 @@ Pour revenir à ces soldes, supprimez les données de démonstration avec `docke
 ## Essayer les fonctionnalités
 
 1. **Paiement normal (A).** Connectez-vous avec le compte d'Awa, saisissez le numéro (8 à 15 chiffres) et le nom d'un bénéficiaire, puis payez 30 000. Le reçu affiche 100 000, moins 30 000, soit 70 000 FCFA.
-2. **Solde insuffisant (B).** Connectez-vous avec le compte de Brice et payez 35 000. Le paiement est enregistré comme échoué et le solde reste à 20 000 FCFA.
+2. **Solde insuffisant (B).** Connectez-vous avec le compte de Brice et payez 35 000. Un message d'erreur s'affiche, aucun paiement n'est créé et le solde reste à 20 000 FCFA. Si deux paiements simultanés dépassent ensemble le solde, celui qui arrive en second est déjà enregistré et passe à échoué, sans débit.
 3. **Demande répétée (C).** Double-cliquez sur "Payer" : un seul paiement est créé et débité. Les tests automatisés rejouent aussi la même demande au serveur, et la même référence est renvoyée sans second débit.
 4. **Décimales.** Avec le compte de Carine, payez 7,8. Le solde passe à 992,7 FCFA.
 5. **Recherche.** Copiez une référence dans le champ de recherche. La référence d'un autre utilisateur est introuvable.
