@@ -105,22 +105,23 @@ export default function PaymentShow({ payment }: PaymentShowProps) {
                             </>
                         )}
                     </dl>
-                    <form onSubmit={replay}>
-                        {errors.length > 0 && (
-                            <div role="alert" className="error block">
-                                {errors.map((message) => (
-                                    <p key={message}>{message}</p>
-                                ))}
-                            </div>
-                        )}
-                        <Button
-                            type="submit"
-                            label="Rejouer la demande"
-                            className="btn out"
-                            disabled={form.processing}
-                        />
-                        <p className="hint">Une demande déjà traitée n'est jamais débitée une seconde fois.</p>
-                    </form>
+                    {payment.status === 'PENDING' && (
+                        <form onSubmit={replay}>
+                            {errors.length > 0 && (
+                                <div role="alert" className="error block">
+                                    {errors.map((message) => (
+                                        <p key={message}>{message}</p>
+                                    ))}
+                                </div>
+                            )}
+                            <Button
+                                type="submit"
+                                label="Rejouer la demande"
+                                className="btn out"
+                                disabled={form.processing}
+                            />
+                        </form>
+                    )}
                 </div>
             </article>
         </AppLayout>
