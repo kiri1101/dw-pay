@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Actions\ProcessPayment;
+use App\Exceptions\IdempotencyConflict;
+use App\Http\Requests\StorePaymentRequest;
+use App\Models\Payment;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class PaymentController extends Controller
+{
+    private const NOT_FOUND = 'Aucun paiement ne correspond à cette référence.';
+
+    public function store(StorePaymentRequest $request, ProcessPayment $process): RedirectResponse
+    {
+        $user = $request->user();
+        abort_if($user === null, 403);
+
+        try {
+            $payment = $process->handle(
+                $user,
+                $request->amount(),
+                $request->descriptionValue(),
+                $request->idempotencyKey(),
+            );
+        } catch (IdempotencyConflict) {
+            return back()->withErrors([
+                'idempotency_key' => 'Cette clé a déjà été utilisée pour une demande différente.',
+            ]);
+        }
+
+        return redirect()->route('payments.show', ['reference' => $payment->reference], 303);
+    }
+
+    public function show(Request $request, string $reference): Response
+    {
+        $user = $request->user();
+        abort_if($user === null, 403);
+
+        $payment = $user->payments()
+            ->with('ledgerEntry')
+            ->where('reference', $reference)
+            ->firstOrFail();
+
+        return Inertia::render('PaymentShow', [
+            'payment' => self::detail($payment),
+        ]);
+    }
+
+    public function search(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_if($user === null, 403);
+
+        $input = $request->query('reference');
+        $reference = is_string($input) ? Str::upper(trim($input)) : '';
+
+        $found = $reference !== '' && $user->payments()->where('reference', $reference)->exists();
+
+        if (! $found) {
+            return redirect()->route('dashboard')->with('error', self::NOT_FOUND);
+        }
+
+        return redirect()->route('payments.show', ['reference' => $reference]);
+    }
+
+    /**
+     * @return array{reference: string, amount: string, description: string|null, status: string, failureCode: string|null, createdAt: string}
+     */
+    public static function row(Payment $payment): array
+    {
+        return [
+            'reference' => $payment->reference,
+            'amount' => $payment->amount,
+            'description' => $payment->description,
+            'status' => $payment->status->value,
+            'failureCode' => $payment->failure_code?->value,
+            'createdAt' => $payment->created_at->toIso8601ZuluString(),
+        ];
+    }
+
+    /**
+     * @return array{reference: string, amount: string, description: string|null, status: string, failureCode: string|null, createdAt: string, idempotencyKey: string, processedAt: string|null, balanceBefore: string|null, balanceAfter: string|null}
+     */
+    private static function detail(Payment $payment): array
+    {
+        return self::row($payment) + [
+            'idempotencyKey' => $payment->idempotency_key,
+            'processedAt' => $payment->processed_at?->toIso8601ZuluString(),
+            'balanceBefore' => $payment->ledgerEntry?->balance_before,
+            'balanceAfter' => $payment->ledgerEntry?->balance_after,
+        ];
+    }
+}
