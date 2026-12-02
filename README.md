@@ -11,8 +11,8 @@ La note de conception se trouve dans [docs/CONCEPTION.md](docs/CONCEPTION.md).
 Il faut Docker avec Docker Compose. Rien d'autre n'est à installer sur la machine.
 
 ```bash
-git clone https://github.com/kiri1101/digitwace.git
-cd digitwace
+git clone https://github.com/kiri1101/dw-pay.git
+cd dw-pay
 docker compose up --build
 ```
 
