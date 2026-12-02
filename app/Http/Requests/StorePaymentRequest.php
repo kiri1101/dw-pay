@@ -24,6 +24,8 @@ class StorePaymentRequest extends FormRequest
         return [
             'amount' => ['bail', 'required', 'string', new CleanText],
             'description' => ['bail', 'nullable', 'string', new CleanText, 'max:140'],
+            'receiver_phone' => ['bail', 'required', 'string', new CleanText, 'regex:/^[0-9]{8,15}$/D'],
+            'receiver_name' => ['bail', 'required', 'string', new CleanText, 'max:120'],
             'idempotency_key' => ['bail', 'required', 'string', new CleanText, 'uuid'],
         ];
     }
@@ -36,6 +38,12 @@ class StorePaymentRequest extends FormRequest
             'amount.string' => 'Montant invalide.',
             'description.string' => 'Description invalide.',
             'description.max' => 'La description ne doit pas dépasser 140 caractères.',
+            'receiver_phone.required' => 'Veuillez saisir le numéro de téléphone du bénéficiaire.',
+            'receiver_phone.string' => 'Numéro de téléphone invalide.',
+            'receiver_phone.regex' => 'Le numéro de téléphone doit contenir de 8 à 15 chiffres.',
+            'receiver_name.required' => 'Veuillez saisir le nom complet du bénéficiaire.',
+            'receiver_name.string' => 'Nom du bénéficiaire invalide.',
+            'receiver_name.max' => 'Le nom ne doit pas dépasser 120 caractères.',
             'idempotency_key.required' => 'Clé d\'idempotence manquante.',
             'idempotency_key.string' => 'Clé d\'idempotence invalide.',
             'idempotency_key.uuid' => 'Clé d\'idempotence invalide.',
@@ -74,6 +82,16 @@ class StorePaymentRequest extends FormRequest
         $value = $this->validated('description');
 
         return is_string($value) ? $value : null;
+    }
+
+    public function receiverPhone(): string
+    {
+        return $this->string('receiver_phone')->toString();
+    }
+
+    public function receiverName(): string
+    {
+        return $this->string('receiver_name')->toString();
     }
 
     public function idempotencyKey(): string

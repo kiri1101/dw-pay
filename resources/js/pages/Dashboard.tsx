@@ -20,13 +20,19 @@ function shorten(reference: string): string {
 
 export default function Dashboard({ balance, payments }: DashboardProps) {
     const [initialKey] = useState(uuid);
-    const form = useForm({ amount: '', description: '', idempotency_key: initialKey });
+    const form = useForm({
+        receiver_phone: '',
+        receiver_name: '',
+        amount: '',
+        description: '',
+        idempotency_key: initialKey,
+    });
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         form.post('/payments', {
             onSuccess: () => {
-                form.reset('amount', 'description');
+                form.reset('receiver_phone', 'receiver_name', 'amount', 'description');
                 form.setData('idempotency_key', uuid());
             },
             onError: (errors) => {
@@ -48,10 +54,57 @@ export default function Dashboard({ balance, payments }: DashboardProps) {
             <form className="pay" onSubmit={submit} noValidate>
                 <h2>Nouveau paiement</h2>
                 <div className="field">
-                    <label htmlFor="amount">Montant en FCFA</label>
+                    <label htmlFor="receiver_phone">Numéro de téléphone du bénéficiaire</label>
+                    <InputText
+                        id="receiver_phone"
+                        name="receiver_phone"
+                        type="number"
+                        min="0"
+                        step="1"
+                        onWheel={(event) => event.currentTarget.blur()}
+                        inputMode="numeric"
+                        autoComplete="off"
+                        className="field-input"
+                        value={form.data.receiver_phone}
+                        onChange={(event) => form.setData('receiver_phone', event.target.value)}
+                        aria-invalid={form.errors.receiver_phone ? true : undefined}
+                        aria-describedby={form.errors.receiver_phone ? 'receiver_phone-error' : undefined}
+                    />
+                    {form.errors.receiver_phone && (
+                        <p id="receiver_phone-error" className="error">
+                            {form.errors.receiver_phone}
+                        </p>
+                    )}
+                </div>
+                <div className="field">
+                    <label htmlFor="receiver_name">Nom complet du bénéficiaire</label>
+                    <InputText
+                        id="receiver_name"
+                        name="receiver_name"
+                        type="text"
+                        maxLength={120}
+                        autoComplete="off"
+                        className="field-input"
+                        value={form.data.receiver_name}
+                        onChange={(event) => form.setData('receiver_name', event.target.value)}
+                        aria-invalid={form.errors.receiver_name ? true : undefined}
+                        aria-describedby={form.errors.receiver_name ? 'receiver_name-error' : undefined}
+                    />
+                    {form.errors.receiver_name && (
+                        <p id="receiver_name-error" className="error">
+                            {form.errors.receiver_name}
+                        </p>
+                    )}
+                </div>
+                <div className="field">
+                    <label htmlFor="amount">Montant à envoyer (FCFA)</label>
                     <InputText
                         id="amount"
                         name="amount"
+                        type="number"
+                        min="0"
+                        step="any"
+                        onWheel={(event) => event.currentTarget.blur()}
                         inputMode="decimal"
                         autoComplete="off"
                         className="field-input money"
@@ -75,6 +128,7 @@ export default function Dashboard({ balance, payments }: DashboardProps) {
                     <InputText
                         id="description"
                         name="description"
+                        type="text"
                         maxLength={140}
                         autoComplete="off"
                         className="field-input"
@@ -110,7 +164,7 @@ export default function Dashboard({ balance, payments }: DashboardProps) {
                     <DataTable
                         value={data}
                         dataKey="reference"
-                        tableStyle={{ minWidth: '820px' }}
+                        tableStyle={{ minWidth: '980px' }}
                         emptyMessage="Aucun paiement pour le moment. Faites votre premier paiement avec le formulaire ci-dessus."
                     >
                         <Column header="Date" body={(row: PaymentRow) => formatDate(row.createdAt)} />
@@ -118,6 +172,7 @@ export default function Dashboard({ balance, payments }: DashboardProps) {
                             header="Référence"
                             body={(row: PaymentRow) => <span title={row.reference}>{shorten(row.reference)}</span>}
                         />
+                        <Column header="Bénéficiaire" body={(row: PaymentRow) => row.receiverName ?? 'Non renseigné'} />
                         <Column header="Description" body={(row: PaymentRow) => row.description ?? 'Sans description'} />
                         <Column
                             header="Statut"

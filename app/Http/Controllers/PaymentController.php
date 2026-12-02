@@ -29,10 +29,12 @@ class PaymentController extends Controller
                 $request->amount(),
                 $request->descriptionValue(),
                 $request->idempotencyKey(),
+                $request->receiverPhone(),
+                $request->receiverName(),
             );
         } catch (IdempotencyConflict) {
             return back()->withErrors([
-                'idempotency_key' => "Cette demande a déjà été envoyée avec un autre montant ou une autre description. Vérifiez l'historique avant de payer à nouveau.",
+                'idempotency_key' => "Cette demande a déjà été envoyée avec un autre montant, une autre description ou un autre bénéficiaire. Vérifiez l'historique avant de payer à nouveau.",
             ]);
         }
 
@@ -77,7 +79,7 @@ class PaymentController extends Controller
     }
 
     /**
-     * @return array{reference: string, amount: string, description: string|null, status: string, failureCode: string|null, createdAt: string}
+     * @return array{reference: string, amount: string, description: string|null, receiverPhone: string|null, receiverName: string|null, status: string, failureCode: string|null, createdAt: string}
      */
     public static function row(Payment $payment): array
     {
@@ -85,6 +87,8 @@ class PaymentController extends Controller
             'reference' => $payment->reference,
             'amount' => $payment->amount,
             'description' => $payment->description,
+            'receiverPhone' => $payment->receiver_phone,
+            'receiverName' => $payment->receiver_name,
             'status' => $payment->status->value,
             'failureCode' => $payment->failure_code?->value,
             'createdAt' => $payment->created_at->toIso8601ZuluString(),
@@ -92,7 +96,7 @@ class PaymentController extends Controller
     }
 
     /**
-     * @return array{reference: string, amount: string, description: string|null, status: string, failureCode: string|null, createdAt: string, idempotencyKey: string, processedAt: string|null, balanceBefore: string|null, balanceAfter: string|null}
+     * @return array{reference: string, amount: string, description: string|null, receiverPhone: string|null, receiverName: string|null, status: string, failureCode: string|null, createdAt: string, idempotencyKey: string, processedAt: string|null, balanceBefore: string|null, balanceAfter: string|null}
      */
     private static function detail(Payment $payment): array
     {

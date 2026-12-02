@@ -624,3 +624,13 @@ dd {
 .p-datatable {
     font-family: inherit;
 }
+
+.pay input[type='number'] {
+    appearance: textfield;
+}
+
+.pay input[type='number']::-webkit-inner-spin-button,
+.pay input[type='number']::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+}

@@ -36,6 +36,8 @@ function explanation(status: string, failureCode: string | null): { title: strin
 
 export default function PaymentShow({ payment }: PaymentShowProps) {
     const form = useForm({
+        receiver_phone: payment.receiverPhone ?? '',
+        receiver_name: payment.receiverName ?? '',
         amount: payment.amount,
         description: payment.description ?? '',
         idempotency_key: payment.idempotencyKey,
@@ -90,6 +92,10 @@ export default function PaymentShow({ payment }: PaymentShowProps) {
                     <dl>
                         <dt>Référence</dt>
                         <dd>{payment.reference}</dd>
+                        <dt>Bénéficiaire</dt>
+                        <dd>{payment.receiverName ?? 'Non renseigné'}</dd>
+                        <dt>Téléphone du bénéficiaire</dt>
+                        <dd>{payment.receiverPhone ?? 'Non renseigné'}</dd>
                         <dt>Description</dt>
                         <dd>{payment.description ?? 'Sans description'}</dd>
                         <dt>Créé le</dt>

@@ -4,6 +4,8 @@ export type PaymentRow = {
     reference: string;
     amount: string;
     description: string | null;
+    receiverPhone: string | null;
+    receiverName: string | null;
     status: PaymentStatus;
     failureCode: string | null;
     createdAt: string;

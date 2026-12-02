@@ -16,6 +16,8 @@ use Illuminate\Support\Carbon;
  * @property string $idempotency_key
  * @property string $amount
  * @property string|null $description
+ * @property string|null $receiver_phone
+ * @property string|null $receiver_name
  * @property PaymentStatus $status
  * @property FailureCode|null $failure_code
  * @property Carbon|null $processed_at

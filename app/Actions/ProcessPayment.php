@@ -20,7 +20,7 @@ use Throwable;
 
 class ProcessPayment
 {
-    public function handle(User $user, BigDecimal $amount, ?string $description, string $idempotencyKey): Payment
+    public function handle(User $user, BigDecimal $amount, ?string $description, string $idempotencyKey, string $receiverPhone, string $receiverName): Payment
     {
         if (DB::transactionLevel() > 0) {
             throw new LogicException('ProcessPayment cannot run inside an outer transaction.');
@@ -28,9 +28,12 @@ class ProcessPayment
 
         $description = $description === '' ? null : $description;
 
-        $payment = $this->claim($user->id, $amount, $description, $idempotencyKey);
+        $payment = $this->claim($user->id, $amount, $description, $idempotencyKey, $receiverPhone, $receiverName);
 
-        if (! BigDecimal::of($payment->amount)->isEqualTo($amount) || $payment->description !== $description) {
+        if (! BigDecimal::of($payment->amount)->isEqualTo($amount)
+            || $payment->description !== $description
+            || $payment->receiver_phone !== $receiverPhone
+            || $payment->receiver_name !== $receiverName) {
             throw new IdempotencyConflict('This idempotency key was already used for a different request.');
         }
 
@@ -49,7 +52,7 @@ class ProcessPayment
         return Payment::query()->findOrFail($payment->id);
     }
 
-    private function claim(int $userId, BigDecimal $amount, ?string $description, string $idempotencyKey): Payment
+    private function claim(int $userId, BigDecimal $amount, ?string $description, string $idempotencyKey, string $receiverPhone, string $receiverName): Payment
     {
         $now = now();
 
@@ -59,6 +62,8 @@ class ProcessPayment
             'idempotency_key' => $idempotencyKey,
             'amount' => Money::store($amount),
             'description' => $description,
+            'receiver_phone' => $receiverPhone,
+            'receiver_name' => $receiverName,
             'status' => PaymentStatus::Pending->value,
             'created_at' => $now,
             'updated_at' => $now,
