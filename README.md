@@ -72,7 +72,10 @@ Les tests utilisent une base séparée, `digitwace_test`.
 - L'application est servie par le serveur intégré de PHP, qui convient à une démonstration mais pas à une mise en production.
 - Les mots de passe de base de données du fichier `compose.yml` sont des valeurs de démonstration. La base n'est pas exposée hors de Docker.
 - Un paiement resté en attente après un arrêt brutal n'est pas repris automatiquement. Il faut cliquer sur "Rejouer la demande".
-- Les tests de mutation ne couvrent que `ProcessPayment`. L'interface n'a pas de test automatisé.
+- Si la page est rechargée avant la réponse du serveur, le formulaire crée une nouvelle clé. Consultez l'historique avant de payer à nouveau.
+- Les tests de mutation automatiques ne couvrent que `ProcessPayment` : 64 mutations, 55 détectées. Les 9 autres touchent surtout les horodatages, le contenu des journaux techniques et une sortie anticipée que la transaction revérifie.
+- Onze modifications volontaires ont aussi été essayées à la main (verrous, transactions, contrôle des montants). Les tests en détectent dix. Le verrou posé sur le paiement au moment de le marquer en erreur n'est pas prouvé par un test.
+- L'interface n'a pas de test automatisé. Elle a été vérifiée dans Chrome, sur grand écran et en 360 pixels de large.
 
 ## Outils d'intelligence artificielle
 
