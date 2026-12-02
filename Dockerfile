@@ -32,5 +32,5 @@ FROM base AS test
 RUN n=0; until composer install --no-scripts --no-autoloader --no-interaction; do n=$((n+1)); [ "$n" -lt 5 ] || exit 1; sleep 3; done
 COPY --chown=app:app . .
 COPY --chown=app:app --from=assets /app/public/build ./public/build
-RUN composer dump-autoload --optimize
+RUN composer dump-autoload --optimize && touch .env
 CMD ["php", "artisan", "test"]
