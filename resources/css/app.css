@@ -634,3 +634,9 @@ dd {
     appearance: none;
     margin: 0;
 }
+
+.list .p-datatable .p-datatable-thead > tr > th,
+.list .p-datatable .p-datatable-tbody > tr > td {
+    padding-left: 14px;
+    padding-right: 14px;
+}
