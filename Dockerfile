@@ -23,6 +23,7 @@ COPY --chown=app:app composer.json composer.lock ./
 FROM base AS app
 RUN n=0; until composer install --no-dev --no-scripts --no-autoloader --no-interaction; do n=$((n+1)); [ "$n" -lt 5 ] || exit 1; sleep 3; done
 COPY --chown=app:app . .
+COPY docker/app.ini /usr/local/etc/php/conf.d/app.ini
 COPY --chown=app:app --from=assets /app/public/build ./public/build
 RUN composer dump-autoload --no-dev --optimize
 ENTRYPOINT ["sh", "/app/docker/entrypoint.sh"]
@@ -31,6 +32,7 @@ CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000", "--no-reload"]
 FROM base AS test
 RUN n=0; until composer install --no-scripts --no-autoloader --no-interaction; do n=$((n+1)); [ "$n" -lt 5 ] || exit 1; sleep 3; done
 COPY --chown=app:app . .
+COPY docker/app.ini /usr/local/etc/php/conf.d/app.ini
 COPY --chown=app:app --from=assets /app/public/build ./public/build
 RUN composer dump-autoload --optimize && touch .env
 CMD ["php", "artisan", "test"]

@@ -16,6 +16,8 @@
         <server name="CACHE_STORE" value="array" force="true"/>
         <env name="SESSION_DRIVER" value="array" force="true"/>
         <server name="SESSION_DRIVER" value="array" force="true"/>
+        <env name="DB_URL" value="" force="true"/>
+        <server name="DB_URL" value="" force="true"/>
         <env name="DB_DATABASE" value="digitwace_test" force="true"/>
         <server name="DB_DATABASE" value="digitwace_test" force="true"/>
         <env name="DB_USERNAME" value="app_owner" force="true"/>

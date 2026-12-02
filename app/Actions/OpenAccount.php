@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\Money;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use SensitiveParameter;
 
@@ -27,7 +28,7 @@ class OpenAccount
             $user = new User;
             $user->forceFill([
                 'name' => $name,
-                'email' => $email,
+                'email' => Str::lower(trim($email)),
                 'password' => $password,
                 'balance' => $stored,
             ])->save();

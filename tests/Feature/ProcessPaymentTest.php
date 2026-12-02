@@ -330,6 +330,7 @@ it('keeps the payment COMPLETED when the acknowledgement is lost after the settl
 
     $payment = ppPay($user, '30000', null, ppKey());
 
+    expect($thrown)->toBeTrue();
     expect($payment->status)->toBe(PaymentStatus::Completed);
     expect(ppBalance($user))->toBe('70000.0000');
     expect(ppDebits($user))->toBe(1);

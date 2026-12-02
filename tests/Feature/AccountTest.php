@@ -71,3 +71,9 @@ it('leaves no user when the ledger insert fails', function () {
     expect(User::query()->where('email', $email)->count())->toBe(0);
     expect(DB::table('ledger_entries')->count())->toBe(0);
 });
+
+it('stores the email trimmed and in lower case, as login reads it', function () {
+    $user = app(OpenAccount::class)->handle('Awa', ' Awa.Case@Example.test ', 'demo-password-only', '100');
+
+    expect(DB::table('users')->where('id', $user->id)->value('email'))->toBe('awa.case@example.test');
+});
