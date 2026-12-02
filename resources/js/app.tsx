@@ -20,6 +20,7 @@ createInertiaApp({
 
         return (await loader()).default;
     },
+    progress: { color: 'var(--o500)' },
     setup({ el, App, props }) {
         createRoot(el).render(
             <PrimeReactProvider>

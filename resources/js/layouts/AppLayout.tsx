@@ -74,7 +74,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 )}
             </aside>
             <main className="main">
-                <header className="bar">
+                <header className="masthead">
                     {auth.user && <h1>Bonjour {auth.user.name.split(' ')[0]},</h1>}
                     <form className="find" method="get" action="/payments/search" onSubmit={search} role="search">
                         <InputText

@@ -363,7 +363,7 @@ a {
     padding: 36px clamp(20px, 4vw, 56px) 56px;
 }
 
-.bar {
+.masthead {
     display: flex;
     flex-wrap: wrap;
     gap: 14px 20px;
@@ -372,7 +372,7 @@ a {
     margin-bottom: 32px;
 }
 
-.bar h1 {
+.masthead h1 {
     font-size: 24px;
     font-weight: 600;
 }
