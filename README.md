@@ -34,7 +34,7 @@ Pour revenir à ces soldes, supprimez les données de démonstration avec `docke
 
 ## Essayer les fonctionnalités
 
-1. **Paiement normal (A).** Connectez-vous avec le compte d'Awa et payez 30 000. Le reçu affiche 100 000, moins 30 000, soit 70 000 FCFA.
+1. **Paiement normal (A).** Connectez-vous avec le compte d'Awa, saisissez le numéro (8 à 15 chiffres) et le nom d'un bénéficiaire, puis payez 30 000. Le reçu affiche 100 000, moins 30 000, soit 70 000 FCFA.
 2. **Solde insuffisant (B).** Connectez-vous avec le compte de Brice et payez 35 000. Le paiement est enregistré comme échoué et le solde reste à 20 000 FCFA.
 3. **Demande répétée (C).** Sur le reçu d'Awa, cliquez sur "Rejouer la demande". La même référence s'affiche et le solde reste à 70 000 FCFA.
 4. **Décimales.** Avec le compte de Carine, payez 7,8. Le solde passe à 992,7 FCFA.
@@ -69,11 +69,12 @@ Les tests utilisent une base séparée, `digitwace_test`.
 ## Limites connues
 
 - Les comptes sont créés par le seeder. Il n'y a ni inscription ni réinitialisation du mot de passe.
+- Le bénéficiaire est enregistré avec le paiement, mais aucun compte n'est crédité. Le sujet ne demande que le débit.
 - L'application est servie par le serveur intégré de PHP, qui convient à une démonstration mais pas à une mise en production.
 - Les mots de passe de base de données du fichier `compose.yml` sont des valeurs de démonstration. La base n'est pas exposée hors de Docker.
 - Un paiement resté en attente après un arrêt brutal n'est pas repris automatiquement. Il faut cliquer sur "Rejouer la demande".
 - Si la page est rechargée avant la réponse du serveur, le formulaire crée une nouvelle clé. Consultez l'historique avant de payer à nouveau.
-- Les tests de mutation automatiques ne couvrent que `ProcessPayment` : 64 mutations, 55 détectées. Les 9 autres touchent surtout les horodatages, le contenu des journaux techniques et une sortie anticipée que la transaction revérifie.
+- Les tests de mutation automatiques ne couvrent que `ProcessPayment` : 64 mutations, 55 détectées (mesure faite avant l'ajout du bénéficiaire). Les 9 autres touchent surtout les horodatages, le contenu des journaux techniques et une sortie anticipée que la transaction revérifie.
 - Onze modifications volontaires ont aussi été essayées à la main (verrous, transactions, contrôle des montants). Les tests en détectent dix. Le verrou posé sur le paiement au moment de le marquer en erreur n'est pas prouvé par un test.
 - L'interface n'a pas de test automatisé. Elle a été vérifiée dans Chrome, sur grand écran et en 360 pixels de large.
 

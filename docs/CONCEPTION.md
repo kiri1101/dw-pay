@@ -16,7 +16,7 @@ Le solde d'un utilisateur est égal à son ouverture moins la somme de ses débi
 
 ## Traitement d'un paiement
 
-1. **Réserver.** Le paiement est enregistré avec le statut `PENDING` et validé en base. Si la clé existe déjà pour cet utilisateur, le paiement existant est relu. Une même clé avec un autre montant ou une autre description est refusée.
+1. **Réserver.** Le paiement est enregistré avec le statut `PENDING` et validé en base. Si la clé existe déjà pour cet utilisateur, le paiement existant est relu. Une même clé avec un autre montant, une autre description ou un autre bénéficiaire est refusée.
 2. **Régler.** Dans une seconde transaction, on verrouille le paiement puis l'utilisateur, toujours dans cet ordre. Si le solde suffit, le débit, la ligne de journal et le statut `COMPLETED` sont validés ensemble. Sinon le paiement passe à `FAILED` avec le motif `INSUFFICIENT_FUNDS`, sans débit.
 3. **En cas d'erreur** pendant le règlement, tout est annulé, puis le paiement passe à `FAILED` avec le motif `PROCESSING_ERROR`.
 4. **Si le processus s'arrête** entre les deux étapes, le paiement reste `PENDING` et rien n'est débité. Rejouer la même demande termine le traitement.
