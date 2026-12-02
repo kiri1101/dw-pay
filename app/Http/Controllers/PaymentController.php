@@ -6,6 +6,8 @@ use App\Actions\ProcessPayment;
 use App\Exceptions\IdempotencyConflict;
 use App\Http\Requests\StorePaymentRequest;
 use App\Models\Payment;
+use App\Models\User;
+use Brick\Math\BigDecimal;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,6 +24,15 @@ class PaymentController extends Controller
     {
         $user = $request->user();
         abort_if($user === null, 403);
+
+        $known = $user->payments()->where('idempotency_key', $request->idempotencyKey())->exists();
+        $balance = User::query()->whereKey($user->getKey())->value('balance');
+
+        if (! $known && $request->amount()->isGreaterThan(BigDecimal::of(is_string($balance) ? $balance : '0'))) {
+            return back()->withErrors([
+                'amount' => "Le solde est insuffisant. Aucun paiement n'a été créé.",
+            ]);
+        }
 
         try {
             $payment = $process->handle(

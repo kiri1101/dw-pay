@@ -196,15 +196,28 @@ test('boundary valid amounts are accepted and settle exactly', function (string 
     'smallest' => ['0.0001', '99999.9999'],
 ]);
 
-test('a 15 digit amount above the balance is accepted as input and fails without a debit', function (): void {
+test('an amount above the balance is an error message with no payment', function (string $amount): void {
     $awa = httpOpen();
+    $key = Str::uuid()->toString();
 
-    $reference = httpPay($awa, '999999999999999');
+    $this->from('/')->actingAs($awa)->post('/payments', [...httpReceiver(), 'amount' => $amount, 'idempotency_key' => $key])
+        ->assertRedirect('/')
+        ->assertSessionHasErrors(['amount' => "Le solde est insuffisant. Aucun paiement n'a été créé."]);
 
-    $row = DB::table('payments')->where('reference', $reference)->first();
-    expect($row->status)->toBe('FAILED')
-        ->and($row->failure_code)->toBe('INSUFFICIENT_FUNDS')
+    expect(httpPaymentCount($awa))->toBe(0)
         ->and(httpBalance($awa))->toBe('100000.0000');
+})->with(['100000.0001', '100001', '999999999999999']);
+
+test('the whole balance can be paid and then replayed once it is empty', function (): void {
+    $awa = httpOpen();
+    $key = Str::uuid()->toString();
+    $reference = httpPay($awa, '100000', $key);
+
+    $this->actingAs($awa)->post('/payments', [...httpReceiver(), 'amount' => '100000', 'idempotency_key' => $key])
+        ->assertRedirect(route('payments.show', $reference));
+
+    expect(httpPaymentCount($awa))->toBe(1)
+        ->and(httpBalance($awa))->toBe('0.0000');
 });
 
 test('description of 140 characters is accepted and 141 is rejected', function (): void {
@@ -486,7 +499,8 @@ test('the dashboard counts only the payments of the authenticated user', functio
     $brice = httpOpen('20000');
     httpPay($awa, '10');
     httpPay($awa, '20');
-    httpPay($awa, '999999');
+    $failed = httpPay($awa, '30');
+    DB::table('payments')->where('reference', $failed)->update(['status' => 'FAILED', 'failure_code' => 'PROCESSING_ERROR']);
     httpPay($brice, '5');
 
     $this->actingAs($awa)->get('/')->assertInertia(
