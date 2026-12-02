@@ -6,7 +6,9 @@ use App\Http\Controllers\PaymentController;
 use App\Http\Requests\StorePaymentRequest;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 
@@ -312,4 +314,85 @@ test('seeding in production throws and creates no user', function (): void {
     }
 
     expect(DB::table('users')->count())->toBe(0);
+});
+
+test('a description with NUL or invalid UTF-8 is a validation error with no payment', function (string $description): void {
+    $awa = httpOpen();
+
+    $this->from('/')->actingAs($awa)->post('/payments', ['amount' => '10', 'description' => $description, 'idempotency_key' => Str::uuid()->toString()])
+        ->assertRedirect('/')
+        ->assertSessionHasErrors('description');
+
+    expect(httpPaymentCount())->toBe(0)
+        ->and(httpBalance($awa))->toBe('100000.0000');
+})->with([
+    'nul' => ["ab\0cd"],
+    'invalid utf8' => ["\xFF"],
+]);
+
+test('an amount or idempotency key of invalid UTF-8 is a validation error on its own field', function (string $field): void {
+    $awa = httpOpen();
+    $payload = ['amount' => '10', 'idempotency_key' => Str::uuid()->toString()];
+    $payload[$field] = "\xFF";
+
+    $this->from('/')->actingAs($awa)->post('/payments', $payload)
+        ->assertRedirect('/')
+        ->assertSessionHasErrors($field);
+
+    expect(httpPaymentCount())->toBe(0)
+        ->and(httpBalance($awa))->toBe('100000.0000');
+})->with(['amount', 'idempotency_key']);
+
+test('searching a malformed reference goes back with a message instead of erroring', function (string $query): void {
+    $awa = httpOpen();
+
+    $this->from('/')->actingAs($awa)->get('/payments/search?reference='.$query)
+        ->assertRedirect('/');
+    $this->get('/')->assertInertia(
+        fn (AssertableInertia $page) => $page->where('flash.error', fn ($message) => is_string($message) && $message !== '')
+    );
+})->with(['invalid utf8' => ['%FF'], 'nul' => ['PAY%00X']]);
+
+test('showing a malformed reference is a 404', function (string $segment): void {
+    $awa = httpOpen();
+
+    $this->actingAs($awa)->get('/payments/'.$segment)->assertNotFound();
+})->with([
+    'invalid utf8' => [rawurlencode("\xFF")],
+    'nul' => [rawurlencode("PAY-\0X")],
+]);
+
+test('a failing payment insert returns 500 and the logs never contain the key or the description', function (): void {
+    $awa = httpOpen();
+    $key = Str::uuid()->toString();
+    $description = 'SECRET-DESCRIPTION-7731';
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+        $text = $event->message.' '.json_encode($event->context, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR);
+        $exception = $event->context['exception'] ?? null;
+        if ($exception instanceof Throwable) {
+            $text .= ' '.$exception->getMessage();
+        }
+        $logged[] = ['level' => $event->level, 'text' => $text];
+    });
+
+    DB::unprepared('CREATE FUNCTION http_fail_payment_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION \'forced payment insert failure\'; END; $$');
+    DB::unprepared('CREATE TRIGGER http_fail_payment_insert BEFORE INSERT ON payments FOR EACH ROW EXECUTE FUNCTION http_fail_payment_insert()');
+
+    try {
+        $this->actingAs($awa)->post('/payments', ['amount' => '30000', 'description' => $description, 'idempotency_key' => $key])
+            ->assertStatus(500);
+    } finally {
+        DB::unprepared('DROP TRIGGER IF EXISTS http_fail_payment_insert ON payments');
+        DB::unprepared('DROP FUNCTION IF EXISTS http_fail_payment_insert()');
+    }
+
+    $errors = array_filter($logged, fn (array $entry) => in_array($entry['level'], ['error', 'critical', 'alert', 'emergency'], true));
+    expect($errors)->not->toBeEmpty();
+    foreach ($logged as $entry) {
+        expect(str_contains($entry['text'], $key))->toBeFalse();
+        expect(str_contains($entry['text'], $description))->toBeFalse();
+    }
+    expect(httpPaymentCount())->toBe(0)
+        ->and(httpBalance($awa))->toBe('100000.0000');
 });

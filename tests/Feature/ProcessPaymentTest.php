@@ -315,3 +315,41 @@ it('refuses to run inside an outer transaction and leaves no payment', function 
     expect(ppDebits($user))->toBe(0);
     expect(ppBalance($user))->toBe('100000.0000');
 });
+
+it('keeps the payment COMPLETED when the acknowledgement is lost after the settlement commits', function () {
+    $user = ppUser('100000');
+    $thrown = false;
+    Event::listen(Illuminate\Database\Events\TransactionCommitted::class, function () use (&$thrown, $user) {
+        if ($thrown || ! DB::table('ledger_entries')->where('user_id', $user->id)->where('type', 'DEBIT')->exists()) {
+            return;
+        }
+        $thrown = true;
+        throw new RuntimeException('acknowledgement lost');
+    });
+
+    $payment = ppPay($user, '30000', null, ppKey());
+
+    expect($payment->status)->toBe(PaymentStatus::Completed);
+    expect(ppBalance($user))->toBe('70000.0000');
+    expect(ppDebits($user))->toBe(1);
+    $row = DB::table('payments')->where('user_id', $user->id)->first();
+    expect($row->status)->toBe('COMPLETED');
+    expect($row->failure_code)->toBeNull();
+});
+
+it('gives the app role only the ledger privileges it needs', function (string $table, string $privilege, int $expected) {
+    $row = DB::selectOne(
+        'select case when has_table_privilege(?, ?, ?) then 1 else 0 end as ok',
+        ['app_user', $table, $privilege],
+    );
+
+    expect((int) $row->ok)->toBe($expected);
+})->with([
+    'ledger select' => ['ledger_entries', 'SELECT', 1],
+    'ledger insert' => ['ledger_entries', 'INSERT', 1],
+    'ledger update' => ['ledger_entries', 'UPDATE', 0],
+    'ledger delete' => ['ledger_entries', 'DELETE', 0],
+    'ledger truncate' => ['ledger_entries', 'TRUNCATE', 0],
+    'users delete' => ['users', 'DELETE', 0],
+    'payments delete' => ['payments', 'DELETE', 0],
+]);

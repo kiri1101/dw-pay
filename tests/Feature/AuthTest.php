@@ -103,3 +103,57 @@ test('logout leaves the user a guest and invalidates the session', function (): 
 test('an authenticated user is kept away from the login page', function (): void {
     $this->actingAs(authOpen())->get('/login')->assertRedirect();
 });
+
+test('an email with a NUL or invalid UTF-8 suffix is a validation error even with the correct password', function (string $suffix): void {
+    $user = authOpen();
+
+    $this->post('/login', ['email' => $user->email.$suffix, 'password' => 'demo-password-only'])
+        ->assertSessionHasErrors('email');
+
+    $this->assertGuest();
+})->with([
+    'nul suffix' => ["\0anything"],
+    'invalid utf8 suffix' => ["\xFF"],
+]);
+
+test('array email and password are validation errors and stay guest', function (): void {
+    authOpen();
+
+    $this->post('/login', ['email' => ['a@x.test'], 'password' => ['demo-password-only']])
+        ->assertSessionHasErrors(['email', 'password']);
+
+    $this->assertGuest();
+});
+
+test('case variants of one email share the throttle and the limit expires after 61 seconds', function (): void {
+    $user = authOpen();
+    $variants = [
+        strtoupper($user->email),
+        ucfirst($user->email),
+        substr_replace($user->email, strtoupper($user->email[1]), 1, 1),
+        substr_replace($user->email, strtoupper($user->email[2]), 2, 1),
+        substr_replace($user->email, strtoupper($user->email[3]), 3, 1),
+    ];
+
+    foreach ($variants as $variant) {
+        $this->post('/login', ['email' => $variant, 'password' => 'wrong-password']);
+        $this->assertGuest();
+    }
+
+    $this->post('/login', ['email' => $user->email, 'password' => 'demo-password-only']);
+    $this->assertGuest();
+
+    $this->travel(61)->seconds();
+
+    $this->post('/login', ['email' => $user->email, 'password' => 'demo-password-only']);
+    $this->assertAuthenticatedAs($user);
+});
+
+test('an upper case email with the correct password logs in', function (): void {
+    $user = authOpen();
+
+    $this->post('/login', ['email' => strtoupper($user->email), 'password' => 'demo-password-only'])
+        ->assertRedirect();
+
+    $this->assertAuthenticatedAs($user);
+});
