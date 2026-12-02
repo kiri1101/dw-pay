@@ -6,6 +6,7 @@ use App\Enums\PaymentStatus;
 use App\Exceptions\IdempotencyConflict;
 use App\Models\User;
 use Brick\Math\BigDecimal;
+use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -319,7 +320,7 @@ it('refuses to run inside an outer transaction and leaves no payment', function 
 it('keeps the payment COMPLETED when the acknowledgement is lost after the settlement commits', function () {
     $user = ppUser('100000');
     $thrown = false;
-    Event::listen(Illuminate\Database\Events\TransactionCommitted::class, function () use (&$thrown, $user) {
+    Event::listen(TransactionCommitted::class, function () use (&$thrown, $user) {
         if ($thrown || ! DB::table('ledger_entries')->where('user_id', $user->id)->where('type', 'DEBIT')->exists()) {
             return;
         }

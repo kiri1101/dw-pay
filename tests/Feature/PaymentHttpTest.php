@@ -353,10 +353,10 @@ test('searching a malformed reference goes back with a message instead of errori
     );
 })->with(['invalid utf8' => ['%FF'], 'nul' => ['PAY%00X']]);
 
-test('showing a malformed reference is a 404', function (string $segment): void {
+test('a malformed reference is refused before the database', function (string $segment, int $status): void {
     $awa = httpOpen();
 
-    $this->actingAs($awa)->get('/payments/'.$segment)->assertNotFound();
+    $this->actingAs($awa)->get('/payments/'.$segment)->assertStatus($status);
 })->with([
     'invalid utf8' => [rawurlencode("\xFF")],
     'nul' => [rawurlencode("PAY-\0X")],
