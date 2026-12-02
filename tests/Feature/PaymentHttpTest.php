@@ -358,8 +358,8 @@ test('a malformed reference is refused before the database', function (string $s
 
     $this->actingAs($awa)->get('/payments/'.$segment)->assertStatus($status);
 })->with([
-    'invalid utf8' => [rawurlencode("\xFF")],
-    'nul' => [rawurlencode("PAY-\0X")],
+    'invalid utf8' => [rawurlencode("\xFF"), 400],
+    'nul' => [rawurlencode("PAY-\0X"), 404],
 ]);
 
 test('a failing payment insert returns 500 and the logs never contain the key or the description', function (): void {
