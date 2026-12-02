@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\CleanText;
 use App\Support\Money;
 use Brick\Math\BigDecimal;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -16,13 +18,13 @@ class StorePaymentRequest extends FormRequest
         return true;
     }
 
-    /** @return array<string, array<int, string>> */
+    /** @return array<string, array<int, string|ValidationRule>> */
     public function rules(): array
     {
         return [
-            'amount' => ['required', 'string'],
-            'description' => ['nullable', 'string', 'max:140'],
-            'idempotency_key' => ['required', 'uuid'],
+            'amount' => ['bail', 'required', 'string', new CleanText],
+            'description' => ['bail', 'nullable', 'string', new CleanText, 'max:140'],
+            'idempotency_key' => ['bail', 'required', 'string', new CleanText, 'uuid'],
         ];
     }
 
@@ -35,6 +37,7 @@ class StorePaymentRequest extends FormRequest
             'description.string' => 'Description invalide.',
             'description.max' => 'La description ne doit pas dépasser 140 caractères.',
             'idempotency_key.required' => 'Clé d\'idempotence manquante.',
+            'idempotency_key.string' => 'Clé d\'idempotence invalide.',
             'idempotency_key.uuid' => 'Clé d\'idempotence invalide.',
         ];
     }

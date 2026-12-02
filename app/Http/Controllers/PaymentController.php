@@ -6,15 +6,17 @@ use App\Actions\ProcessPayment;
 use App\Exceptions\IdempotencyConflict;
 use App\Http\Requests\StorePaymentRequest;
 use App\Models\Payment;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class PaymentController extends Controller
 {
     private const NOT_FOUND = 'Aucun paiement ne correspond à cette référence.';
+
+    private const REFERENCE_PATTERN = '/^PAY-[0-9A-HJKMNP-TV-Z]{26}$/D';
 
     public function store(StorePaymentRequest $request, ProcessPayment $process): RedirectResponse
     {
@@ -30,7 +32,7 @@ class PaymentController extends Controller
             );
         } catch (IdempotencyConflict) {
             return back()->withErrors([
-                'idempotency_key' => 'Cette clé a déjà été utilisée pour une demande différente.',
+                'idempotency_key' => "Cette demande a déjà été envoyée avec un autre montant ou une autre description. Vérifiez l'historique avant de payer à nouveau.",
             ]);
         }
 
@@ -41,6 +43,10 @@ class PaymentController extends Controller
     {
         $user = $request->user();
         abort_if($user === null, 403);
+
+        if (preg_match(self::REFERENCE_PATTERN, $reference) !== 1) {
+            throw (new ModelNotFoundException)->setModel(Payment::class);
+        }
 
         $payment = $user->payments()
             ->with('ledgerEntry')
@@ -58,9 +64,10 @@ class PaymentController extends Controller
         abort_if($user === null, 403);
 
         $input = $request->query('reference');
-        $reference = is_string($input) ? Str::upper(trim($input)) : '';
+        $reference = is_string($input) ? strtoupper(trim($input)) : '';
 
-        $found = $reference !== '' && $user->payments()->where('reference', $reference)->exists();
+        $found = preg_match(self::REFERENCE_PATTERN, $reference) === 1
+            && $user->payments()->where('reference', $reference)->exists();
 
         if (! $found) {
             return redirect()->route('dashboard')->with('error', self::NOT_FOUND);

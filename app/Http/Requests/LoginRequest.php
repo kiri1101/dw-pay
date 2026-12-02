@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\CleanText;
 use Illuminate\Auth\Events\Lockout;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
@@ -20,11 +22,11 @@ class LoginRequest extends FormRequest
         return true;
     }
 
-    /** @return array<string, array<int, string>> */
+    /** @return array<string, array<int, string|ValidationRule>> */
     public function rules(): array
     {
         return [
-            'email' => ['required', 'string'],
+            'email' => ['bail', 'required', 'string', new CleanText, 'max:255', 'email'],
             'password' => ['required', 'string'],
         ];
     }
@@ -35,6 +37,8 @@ class LoginRequest extends FormRequest
         return [
             'email.required' => 'Veuillez saisir votre adresse e-mail.',
             'email.string' => 'Adresse e-mail invalide.',
+            'email.max' => 'L\'adresse e-mail ne doit pas dépasser 255 caractères.',
+            'email.email' => 'Adresse e-mail invalide.',
             'password.required' => 'Veuillez saisir votre mot de passe.',
             'password.string' => 'Mot de passe invalide.',
         ];
@@ -42,7 +46,8 @@ class LoginRequest extends FormRequest
 
     public function authenticate(): void
     {
-        $key = $this->throttleKey();
+        $email = Str::lower(trim($this->string('email')->toString()));
+        $key = 'login:'.hash('sha256', $email.'|'.$this->ip());
 
         if (RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
             event(new Lockout($this));
@@ -52,7 +57,6 @@ class LoginRequest extends FormRequest
             ]);
         }
 
-        $email = $this->string('email')->toString();
         $password = $this->string('password')->toString();
 
         if (! Auth::attempt(['email' => $email, 'password' => $password])) {
@@ -64,10 +68,5 @@ class LoginRequest extends FormRequest
         }
 
         RateLimiter::clear($key);
-    }
-
-    private function throttleKey(): string
-    {
-        return Str::lower(trim($this->string('email')->toString())).'|'.$this->ip();
     }
 }
