@@ -480,3 +480,22 @@ test('the same key for another receiver is refused without a second debit', func
     'phone' => ['receiver_phone', '690000002'],
     'name' => ['receiver_name', 'Carine Mbarga'],
 ]);
+
+test('the dashboard counts only the payments of the authenticated user', function (): void {
+    $awa = httpOpen();
+    $brice = httpOpen('20000');
+    httpPay($awa, '10');
+    httpPay($awa, '20');
+    httpPay($awa, '999999');
+    httpPay($brice, '5');
+
+    $this->actingAs($awa)->get('/')->assertInertia(
+        fn (AssertableInertia $page) => $page
+            ->where('stats.completed', 2)
+            ->where('stats.failed', 1)
+            ->where('payments.total', 3)
+            ->where('payments.from', 1)
+            ->where('payments.to', 3)
+            ->etc()
+    );
+});

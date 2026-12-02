@@ -27,7 +27,15 @@ export type LoginProps = Record<string, never>;
 
 export type DashboardProps = {
     balance: string;
-    payments: { data: PaymentRow[]; currentPage: number; lastPage: number };
+    stats: { completed: number; failed: number };
+    payments: {
+        data: PaymentRow[];
+        currentPage: number;
+        lastPage: number;
+        total: number;
+        from: number | null;
+        to: number | null;
+    };
 };
 
 export type PaymentShowProps = { payment: PaymentDetail };

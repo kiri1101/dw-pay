@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\PaymentStatus;
 use App\Models\Payment;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -29,6 +30,10 @@ class DashboardController extends Controller
 
         return Inertia::render('Dashboard', [
             'balance' => is_string($balance) ? $balance : '0',
+            'stats' => [
+                'completed' => $user->payments()->where('status', PaymentStatus::Completed)->count(),
+                'failed' => $user->payments()->where('status', PaymentStatus::Failed)->count(),
+            ],
             'payments' => [
                 'data' => $paginator->getCollection()
                     ->map(fn (Payment $payment): array => PaymentController::row($payment))
@@ -36,6 +41,9 @@ class DashboardController extends Controller
                     ->all(),
                 'currentPage' => $paginator->currentPage(),
                 'lastPage' => $paginator->lastPage(),
+                'total' => $paginator->total(),
+                'from' => $paginator->firstItem(),
+                'to' => $paginator->lastItem(),
             ],
         ]);
     }

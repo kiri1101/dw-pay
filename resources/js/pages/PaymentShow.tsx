@@ -56,11 +56,9 @@ export default function PaymentShow({ payment }: PaymentShowProps) {
     return (
         <AppLayout>
             <Head title={`Paiement ${payment.reference}`} />
-            <div className="wrap">
-                <p className="back">
-                    <Link href="/">Retour au tableau de bord</Link>
-                </p>
-            </div>
+            <p className="back">
+                <Link href="/">Retour au tableau de bord</Link>
+            </p>
             <article className="slip">
                 <div className={failed ? 'head bad' : 'head'}>
                     <Tag value={statusLabel[payment.status]} className={`tag ${statusClass[payment.status]}`} />
