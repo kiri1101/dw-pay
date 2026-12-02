@@ -1,0 +1,93 @@
+name: digitwace
+
+x-env: &env
+  APP_NAME: Mini paiement
+  APP_ENV: local
+  APP_DEBUG: "false"
+  APP_URL: http://127.0.0.1:8000
+  APP_LOCALE: fr
+  APP_FALLBACK_LOCALE: fr
+  LOG_CHANNEL: stderr
+  DB_CONNECTION: pgsql
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_DATABASE: digitwace
+  DB_PASSWORD: local-only
+  SESSION_DRIVER: file
+  CACHE_STORE: file
+  QUEUE_CONNECTION: sync
+
+services:
+  postgres:
+    image: postgres:18.7@sha256:c699303802144847d238196173655dbbecf7a96aeca1565f2b02eb671a1f0b6b
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_DB: digitwace
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./docker/init-roles.sql:/docker-entrypoint-initdb.d/10-init-roles.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app_owner", "-d", "digitwace"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  setup:
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    build:
+      context: .
+      target: app
+    image: digitwace-app:local
+    command: ["sh", "-c", "php artisan migrate --force && php artisan db:seed --force"]
+    environment:
+      <<: *env
+      DB_USERNAME: app_owner
+    volumes:
+      - keys:/keys
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app:
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    image: digitwace-app:local
+    pull_policy: never
+    environment:
+      <<: *env
+      DB_USERNAME: app_user
+      PHP_CLI_SERVER_WORKERS: "4"
+    volumes:
+      - keys:/keys
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  test:
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    profiles: ["test"]
+    build:
+      context: .
+      target: test
+    image: digitwace-test:local
+    environment:
+      <<: *env
+      APP_ENV: testing
+      DB_DATABASE: digitwace_test
+      DB_USERNAME: app_owner
+      SESSION_DRIVER: array
+      CACHE_STORE: array
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  keys:
