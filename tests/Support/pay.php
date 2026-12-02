@@ -35,6 +35,8 @@ try {
         BigDecimal::of($amount),
         null,
         $key,
+        '690000001',
+        'Brice Talla',
     );
     $reference = $payment->reference;
     $status = $payment->status?->value;

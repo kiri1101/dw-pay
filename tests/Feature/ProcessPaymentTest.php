@@ -43,7 +43,7 @@ function ppUser(string $balance): User
 
 function ppPay(User $user, string $amount, ?string $description, string $key): mixed
 {
-    return app(ProcessPayment::class)->handle($user, BigDecimal::of($amount), $description, $key);
+    return app(ProcessPayment::class)->handle($user, BigDecimal::of($amount), $description, $key, '690000001', 'Brice Talla');
 }
 
 function ppKey(): string

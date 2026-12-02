@@ -24,6 +24,12 @@ function httpOpen(string $balance = '100000'): User
     return app(OpenAccount::class)->handle('Awa', Str::lower(Str::random(12)).'@example.test', 'demo-password-only', $balance);
 }
 
+/** @return array{receiver_phone: string, receiver_name: string} */
+function httpReceiver(): array
+{
+    return ['receiver_phone' => '690000001', 'receiver_name' => 'Brice Talla'];
+}
+
 function httpBalance(User $user): string
 {
     return (string) DB::table('users')->where('id', $user->id)->value('balance');
@@ -31,7 +37,7 @@ function httpBalance(User $user): string
 
 function httpPay(User $user, string $amount, ?string $key = null, array $extra = []): string
 {
-    test()->actingAs($user)->post('/payments', array_merge([
+    test()->actingAs($user)->post('/payments', array_merge(httpReceiver(), [
         'amount' => $amount,
         'idempotency_key' => $key ?? Str::uuid()->toString(),
     ], $extra));
@@ -64,7 +70,7 @@ test('a successful payment redirects to the payment page that shows the ledger b
     $awa = httpOpen();
     $key = Str::uuid()->toString();
 
-    $response = $this->actingAs($awa)->post('/payments', ['amount' => '30000', 'idempotency_key' => $key]);
+    $response = $this->actingAs($awa)->post('/payments', [...httpReceiver(), 'amount' => '30000', 'idempotency_key' => $key]);
     $reference = (string) DB::table('payments')->where('user_id', $awa->id)->value('reference');
 
     $response->assertRedirect(route('payments.show', $reference));
@@ -84,7 +90,7 @@ test('same key with a different amount returns to the form with an idempotency_k
     $key = Str::uuid()->toString();
     httpPay($awa, '30000', $key);
 
-    $this->from('/')->actingAs($awa)->post('/payments', ['amount' => '40000', 'idempotency_key' => $key])
+    $this->from('/')->actingAs($awa)->post('/payments', [...httpReceiver(), 'amount' => '40000', 'idempotency_key' => $key])
         ->assertRedirect('/')
         ->assertSessionHasErrors('idempotency_key');
 
@@ -110,7 +116,7 @@ test('the same key with 7,80 after 7.8 is the same request and not a conflict', 
     $key = Str::uuid()->toString();
     httpPay($awa, '7.8', $key);
 
-    $this->from('/')->actingAs($awa)->post('/payments', ['amount' => '7,80', 'idempotency_key' => $key])
+    $this->from('/')->actingAs($awa)->post('/payments', [...httpReceiver(), 'amount' => '7,80', 'idempotency_key' => $key])
         ->assertSessionHasNoErrors();
 
     expect(httpBalance($awa))->toBe('99992.2000')
@@ -122,7 +128,7 @@ test('an empty description and an absent one are the same request', function ():
     $key = Str::uuid()->toString();
     httpPay($awa, '10', $key);
 
-    $this->from('/')->actingAs($awa)->post('/payments', ['amount' => '10', 'description' => '', 'idempotency_key' => $key])
+    $this->from('/')->actingAs($awa)->post('/payments', [...httpReceiver(), 'amount' => '10', 'description' => '', 'idempotency_key' => $key])
         ->assertSessionHasNoErrors();
 
     expect(httpBalance($awa))->toBe('99990.0000')
@@ -132,7 +138,7 @@ test('an empty description and an absent one are the same request', function ():
 test('invalid amounts are validation errors with no payment and no balance change', function (string $amount): void {
     $awa = httpOpen();
 
-    $this->from('/')->actingAs($awa)->post('/payments', ['amount' => $amount, 'idempotency_key' => Str::uuid()->toString()])
+    $this->from('/')->actingAs($awa)->post('/payments', [...httpReceiver(), 'amount' => $amount, 'idempotency_key' => Str::uuid()->toString()])
         ->assertRedirect('/')
         ->assertSessionHasErrors('amount');
 
@@ -143,7 +149,7 @@ test('invalid amounts are validation errors with no payment and no balance chang
 test('JSON number and array amounts are 422 with no payment', function (mixed $amount): void {
     $awa = httpOpen();
 
-    $this->actingAs($awa)->postJson('/payments', ['amount' => $amount, 'idempotency_key' => Str::uuid()->toString()])
+    $this->actingAs($awa)->postJson('/payments', [...httpReceiver(), 'amount' => $amount, 'idempotency_key' => Str::uuid()->toString()])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('amount');
 
@@ -154,7 +160,7 @@ test('JSON number and array amounts are 422 with no payment', function (mixed $a
 test('an array amount in a form post is a validation error', function (): void {
     $awa = httpOpen();
 
-    $this->from('/')->actingAs($awa)->post('/payments', ['amount' => ['5'], 'idempotency_key' => Str::uuid()->toString()])
+    $this->from('/')->actingAs($awa)->post('/payments', [...httpReceiver(), 'amount' => ['5'], 'idempotency_key' => Str::uuid()->toString()])
         ->assertSessionHasErrors('amount');
 
     expect(httpPaymentCount())->toBe(0);
@@ -162,7 +168,7 @@ test('an array amount in a form post is a validation error', function (): void {
 
 test('a non-uuid or missing idempotency key is a validation error with no payment', function (?string $key): void {
     $awa = httpOpen();
-    $payload = ['amount' => '10'];
+    $payload = [...httpReceiver(), 'amount' => '10'];
     if ($key !== null) {
         $payload['idempotency_key'] = $key;
     }
@@ -178,7 +184,7 @@ test('a non-uuid or missing idempotency key is a validation error with no paymen
 test('boundary valid amounts are accepted and settle exactly', function (string $amount, string $expectedBalance): void {
     $awa = httpOpen();
 
-    $this->actingAs($awa)->post('/payments', ['amount' => $amount, 'idempotency_key' => Str::uuid()->toString()])
+    $this->actingAs($awa)->post('/payments', [...httpReceiver(), 'amount' => $amount, 'idempotency_key' => Str::uuid()->toString()])
         ->assertSessionHasNoErrors();
 
     expect(httpBalance($awa))->toBe($expectedBalance)
@@ -204,11 +210,11 @@ test('a 15 digit amount above the balance is accepted as input and fails without
 test('description of 140 characters is accepted and 141 is rejected', function (): void {
     $awa = httpOpen();
 
-    $this->from('/')->actingAs($awa)->post('/payments', ['amount' => '1', 'description' => str_repeat('a', 141), 'idempotency_key' => Str::uuid()->toString()])
+    $this->from('/')->actingAs($awa)->post('/payments', [...httpReceiver(), 'amount' => '1', 'description' => str_repeat('a', 141), 'idempotency_key' => Str::uuid()->toString()])
         ->assertSessionHasErrors('description');
     expect(httpPaymentCount())->toBe(0);
 
-    $this->actingAs($awa)->post('/payments', ['amount' => '1', 'description' => str_repeat('a', 140), 'idempotency_key' => Str::uuid()->toString()])
+    $this->actingAs($awa)->post('/payments', [...httpReceiver(), 'amount' => '1', 'description' => str_repeat('a', 140), 'idempotency_key' => Str::uuid()->toString()])
         ->assertSessionHasNoErrors();
     expect(httpPaymentCount($awa))->toBe(1);
 });
@@ -319,7 +325,7 @@ test('seeding in production throws and creates no user', function (): void {
 test('a description with NUL or invalid UTF-8 is a validation error with no payment', function (string $description): void {
     $awa = httpOpen();
 
-    $this->from('/')->actingAs($awa)->post('/payments', ['amount' => '10', 'description' => $description, 'idempotency_key' => Str::uuid()->toString()])
+    $this->from('/')->actingAs($awa)->post('/payments', [...httpReceiver(), 'amount' => '10', 'description' => $description, 'idempotency_key' => Str::uuid()->toString()])
         ->assertRedirect('/')
         ->assertSessionHasErrors('description');
 
@@ -332,7 +338,7 @@ test('a description with NUL or invalid UTF-8 is a validation error with no paym
 
 test('an amount or idempotency key of invalid UTF-8 is a validation error on its own field', function (string $field): void {
     $awa = httpOpen();
-    $payload = ['amount' => '10', 'idempotency_key' => Str::uuid()->toString()];
+    $payload = [...httpReceiver(), 'amount' => '10', 'idempotency_key' => Str::uuid()->toString()];
     $payload[$field] = "\xFF";
 
     $this->from('/')->actingAs($awa)->post('/payments', $payload)
@@ -380,7 +386,7 @@ test('a failing payment insert returns 500 and the logs never contain the key or
     DB::unprepared('CREATE TRIGGER http_fail_payment_insert BEFORE INSERT ON payments FOR EACH ROW EXECUTE FUNCTION http_fail_payment_insert()');
 
     try {
-        $this->actingAs($awa)->post('/payments', ['amount' => '30000', 'description' => $description, 'idempotency_key' => $key])
+        $this->actingAs($awa)->post('/payments', [...httpReceiver(), 'amount' => '30000', 'description' => $description, 'idempotency_key' => $key])
             ->assertStatus(500);
     } finally {
         DB::unprepared('DROP TRIGGER IF EXISTS http_fail_payment_insert ON payments');
@@ -396,3 +402,81 @@ test('a failing payment insert returns 500 and the logs never contain the key or
     expect(httpPaymentCount())->toBe(0)
         ->and(httpBalance($awa))->toBe('100000.0000');
 });
+
+test('the receiver is stored with the payment and shown with it', function (): void {
+    $awa = httpOpen();
+    $brice = httpOpen('20000');
+
+    $reference = httpPay($awa, '30000', null, ['receiver_phone' => '0690000001', 'receiver_name' => 'Brice Talla']);
+
+    $row = DB::table('payments')->where('reference', $reference)->first();
+    expect($row->receiver_phone)->toBe('0690000001')
+        ->and($row->receiver_name)->toBe('Brice Talla')
+        ->and(httpBalance($awa))->toBe('70000.0000')
+        ->and(httpBalance($brice))->toBe('20000.0000');
+    $this->actingAs($awa)->get('/payments/'.$reference)->assertInertia(
+        fn (AssertableInertia $page) => $page
+            ->where('payment.receiverPhone', '0690000001')
+            ->where('payment.receiverName', 'Brice Talla')
+            ->etc()
+    );
+});
+
+test('an invalid receiver is a validation error with no payment', function (string $field, mixed $value): void {
+    $awa = httpOpen();
+    $payload = [...httpReceiver(), 'amount' => '10', 'idempotency_key' => Str::uuid()->toString()];
+    $payload[$field] = $value;
+
+    $this->from('/')->actingAs($awa)->post('/payments', $payload)
+        ->assertRedirect('/')
+        ->assertSessionHasErrors($field);
+
+    expect(httpPaymentCount())->toBe(0)
+        ->and(httpBalance($awa))->toBe('100000.0000');
+})->with([
+    'phone missing' => ['receiver_phone', null],
+    'phone 7 digits' => ['receiver_phone', '6900000'],
+    'phone 16 digits' => ['receiver_phone', '6900000010000000'],
+    'phone with letters' => ['receiver_phone', '69000000a'],
+    'phone negative' => ['receiver_phone', '-690000001'],
+    'phone decimal' => ['receiver_phone', '690000.001'],
+    'phone exponent' => ['receiver_phone', '69e0000001'],
+    'phone array' => ['receiver_phone', ['690000001']],
+    'phone invalid utf8' => ['receiver_phone', "\xFF"],
+    'name missing' => ['receiver_name', null],
+    'name blank' => ['receiver_name', '   '],
+    'name 121 characters' => ['receiver_name', str_repeat('a', 121)],
+    'name array' => ['receiver_name', ['Brice']],
+    'name nul' => ['receiver_name', "Bri\0ce"],
+    'name invalid utf8' => ['receiver_name', "\xFF"],
+]);
+
+test('boundary valid receivers are accepted', function (string $phone, string $name): void {
+    $awa = httpOpen();
+
+    $reference = httpPay($awa, '10', null, ['receiver_phone' => $phone, 'receiver_name' => $name]);
+
+    $row = DB::table('payments')->where('reference', $reference)->first();
+    expect($row->receiver_phone)->toBe($phone)
+        ->and($row->receiver_name)->toBe($name)
+        ->and($row->status)->toBe('COMPLETED');
+})->with([
+    '8 digits and 1 character' => ['69000000', 'B'],
+    '15 digits and 120 accented characters' => ['237690000001234', str_repeat('é', 120)],
+]);
+
+test('the same key for another receiver is refused without a second debit', function (string $field, string $value): void {
+    $awa = httpOpen();
+    $key = Str::uuid()->toString();
+    httpPay($awa, '30000', $key);
+
+    $this->from('/')->actingAs($awa)->post('/payments', [...httpReceiver(), 'amount' => '30000', 'idempotency_key' => $key, $field => $value])
+        ->assertRedirect('/')
+        ->assertSessionHasErrors('idempotency_key');
+
+    expect(httpPaymentCount($awa))->toBe(1)
+        ->and(httpBalance($awa))->toBe('70000.0000');
+})->with([
+    'phone' => ['receiver_phone', '690000002'],
+    'name' => ['receiver_name', 'Carine Mbarga'],
+]);
